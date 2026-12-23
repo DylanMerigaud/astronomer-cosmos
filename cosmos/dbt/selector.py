@@ -916,6 +916,22 @@ def retrieve_by_label(statement_list: list[str], label: str) -> set[str]:
     return label_values
 
 
+def split_unions(statements: list[str]) -> list[str]:
+    """
+    Split each statement on spaces, which dbt reads as a union in ``--select`` and ``--exclude``.
+
+    A blank statement is kept as it is. Do not use this on parsed YAML selectors, whose values can contain a space.
+
+    Example:
+        >>> split_unions(["tag:a tag:b,path:/tmp", "tag:c"])
+        ["tag:a", "tag:b,path:/tmp", "tag:c"]
+    """
+    parts: list[str] = []
+    for statement in statements:
+        parts.extend([part for part in statement.split(" ") if part] or [statement])
+    return parts
+
+
 class YamlSelectors:
     """
     Parses and manages dbt YAML selector definitions from the manifest.
@@ -1551,8 +1567,8 @@ def select_nodes(
     https://docs.getdbt.com/reference/node-selection/syntax
     https://docs.getdbt.com/reference/node-selection/yaml-selectors
     """
-    select = select or []
-    exclude = exclude or []
+    select = split_unions(select or [])
+    exclude = split_unions(exclude or [])
     if not select and not exclude:
         return nodes
     selected_ids, excluded_ids = select_node_ids(project_dir, nodes, select, exclude)

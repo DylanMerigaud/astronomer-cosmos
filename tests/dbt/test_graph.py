@@ -558,6 +558,50 @@ def test_load_via_manifest_with_group_selectors(tmp_path, statement):
 
 
 @pytest.mark.parametrize(
+    "render_config, expected",
+    [
+        (RenderConfig(select=["tag:a tag:b"]), {"model.my_project.a", "model.my_project.b"}),
+        (RenderConfig(exclude=["tag:a tag:b"]), {"model.my_project.spaced"}),
+        (RenderConfig(selector="spaced"), {"model.my_project.spaced"}),
+    ],
+    ids=["select", "exclude", "yaml-selector"],
+)
+def test_load_via_manifest_splits_select_and_exclude_on_spaces(tmp_path, render_config, expected):
+    """A space in ``select`` or ``exclude`` is a union, while a YAML selector value can contain a space."""
+    tags_by_model = {"a": ["a"], "b": ["b"], "spaced": ["a b"]}
+    manifest_content = {
+        "nodes": {
+            f"model.my_project.{name}": {
+                "resource_type": "model",
+                "original_file_path": f"models/{name}.sql",
+                "package_name": "my_project",
+                "depends_on": {"nodes": []},
+                "tags": tags,
+                "config": {"tags": tags},
+            }
+            for name, tags in tags_by_model.items()
+        },
+        "selectors": {"spaced": {"name": "spaced", "definition": {"method": "tag", "value": "a b"}}},
+    }
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest_content))
+    dbt_graph = DbtGraph(
+        project=ProjectConfig(manifest_path=manifest_path, project_name="my_project"),
+        execution_config=ExecutionConfig(dbt_project_path=tmp_path),
+        profile_config=ProfileConfig(
+            profile_name="test",
+            target_name="test",
+            profiles_yml_filepath=DBT_PROJECTS_ROOT_DIR / DBT_PROJECT_NAME / "profiles.yml",
+        ),
+        render_config=render_config,
+    )
+
+    dbt_graph.load_from_dbt_manifest()
+
+    assert set(dbt_graph.filtered_nodes) == expected
+
+
+@pytest.mark.parametrize(
     "project_name,manifest_filepath,model_filepath",
     [(DBT_PROJECT_NAME, SAMPLE_MANIFEST, "customers.sql"), ("jaffle_shop_python", SAMPLE_MANIFEST_PY, "customers.py")],
 )

@@ -68,7 +68,7 @@ from cosmos.dbt.project import (
     has_non_empty_dependencies_file,
     remove_dags_folder_from_pythonpath,
 )
-from cosmos.dbt.selector import YamlSelectors, get_nodes_from_subset, select_node_ids, select_nodes
+from cosmos.dbt.selector import YamlSelectors, get_nodes_from_subset, select_node_ids, select_nodes, split_unions
 from cosmos.fs import _calculate_file_checksum
 from cosmos.log import get_logger
 
@@ -1406,7 +1406,8 @@ class DbtGraph:
 
             select, exclude = selections["select"], selections["exclude"]
         else:
-            select, exclude = self.render_config.select, self.render_config.exclude
+            select = split_unions(self.render_config.select or [])
+            exclude = split_unions(self.render_config.exclude or [])
         self.nodes = nodes
         if not select and not exclude:
             self.filtered_nodes = nodes

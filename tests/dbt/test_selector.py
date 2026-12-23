@@ -463,6 +463,30 @@ def test_select_nodes_by_select_union():
     assert selected == expected
 
 
+@pytest.mark.parametrize(
+    "statement, separate_items",
+    [
+        ("tag:nightly tag:has_child", ["tag:nightly", "tag:has_child"]),
+        ("tag:has_child,tag:is_child tag:test", ["tag:has_child,tag:is_child", "tag:test"]),
+        ("+parent sibling1", ["+parent", "sibling1"]),
+        (" tag:test  tag:test2 ", ["tag:test", "tag:test2"]),
+    ],
+    ids=["tags", "intersection-in-union", "graph-operator", "extra-spaces"],
+)
+@pytest.mark.parametrize("argument", ["select", "exclude"])
+def test_select_nodes_splits_space_separated_union(argument, statement, separate_items):
+    """dbt reads a space inside a select or exclude string as a union."""
+    in_one_string = select_nodes(project_dir=SAMPLE_PROJ_PATH, nodes=sample_nodes, **{argument: [statement]})
+    in_a_list = select_nodes(project_dir=SAMPLE_PROJ_PATH, nodes=sample_nodes, **{argument: separate_items})
+    assert in_one_string == in_a_list
+    assert 0 < len(in_one_string) < len(sample_nodes)
+
+
+def test_select_nodes_validates_each_part_of_space_separated_union():
+    with pytest.raises(CosmosValueError, match="Invalid select filter: invalid:b"):
+        select_nodes(project_dir=SAMPLE_PROJ_PATH, nodes=sample_nodes, select=["tag:nightly invalid:b"])
+
+
 def test_select_nodes_by_select_intersection():
     selected = select_nodes(project_dir=SAMPLE_PROJ_PATH, nodes=sample_nodes, select=["tag:has_child,tag:nightly"])
     assert selected == {}
